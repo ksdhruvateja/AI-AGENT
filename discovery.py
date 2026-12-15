@@ -765,9 +765,13 @@ def judge_once(a,x,seg,site,size):
      'could feed a CRM." Never say what the company lacks, is missing, needs, struggles with, does inefficiently or should improve. '
      'quote: copy one exact sentence from the page (20-200 characters) that supports the reason. Never invent problems. '
      +json.dumps(dict(site=site,segment=seg,signals=[(s['key']+': '+s['evidence'])[:120] for s in x['signals']][:8],page=page),ensure_ascii=False))
-    raw=a.ollama('qwen3.5:4b',prompt,limit=400,schema=QUAL)
-    # Ollama can emit literal whitespace inside otherwise valid JSON strings.
-    v=json.loads(raw,strict=False)
+    try:
+        raw=a.ollama('qwen3.5:4b',prompt,limit=400,schema=QUAL)
+        v=json.loads(raw,strict=False)
+    except json.JSONDecodeError:
+        # Re-evaluate the source independently when the first answer was truncated.
+        raw=a.ollama('qwen3.5:9b',prompt,limit=720,schema=QUAL)
+        v=json.loads(raw,strict=False)
     if not isinstance(v,dict) or v.get('kind') not in QUAL['properties']['kind']['enum']:
         raise ValueError('Qualification response has no valid business classification')
     for field,value in v.items():

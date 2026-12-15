@@ -11,7 +11,7 @@ from contextlib import contextmanager, closing
 
 ROOT=Path(__file__).resolve().parent
 import storage,agents,models,watchdog
-HOME=storage.current()   # D:\OmniPro\Data (OMNI_DATA) once migrated; the old LOCALAPPDATA folder is the fallback
+HOME=storage.current()   # %LOCALAPPDATA%\OmniDesk\Data (OMNI_DATA) once migrated; the old LOCALAPPDATA folder is the fallback
 URL='http://127.0.0.1:8792'
 TOKEN=secrets.token_hex(32)
 lock=threading.RLock()
@@ -26,6 +26,9 @@ def calendar_ok():return bool(calendar.session and calendar.owner==account and a
 def db():
     c=sqlite3.connect(HOME/'desk.sqlite',timeout=15)
     c.row_factory=sqlite3.Row
+    c.execute("pragma busy_timeout=15000")
+    if __name__=='__main__':
+        c.execute('pragma synchronous=NORMAL')
     try:
         with c:yield c
     finally:c.close()
@@ -202,6 +205,10 @@ def init():
         procurement.setup(c);enterprise.setup(c);chief.setup(c);ui.setup(c)
         import commands;commands.setup(c)
         import marketing,vault,voices,standards,computer_use,reel_video;marketing.setup(c);c.execute("update seo_jobs set state='Queued' where state='Running'");reel_video.recover(c);vault.setup(c);voices.setup(c);standards.setup(c);computer_use.setup(c)
+        import rotation
+        rotation.setup(c)
+        import home
+        home.setup(c)
         if (HOME/'restart.txt').exists():
             log(c,'Supervisor detected a process failure. Check supervisor.log. Reconnect Gmail.',0,'Error')
             (HOME/'restart.txt').unlink()
@@ -374,6 +381,9 @@ def deliver():
         where m.state='Queued' and m.due<=? and m.sender=? and ((m.reply is null and l.status in ('New','Contacted')) or (m.reply is not null and l.status='Replied'))
         order by m.due,m.id limit 1""",(now(),account)).fetchone()
         if not x:return
+        import rotation
+        if not x['reply'] and not rotation.home_allowed(c,'07'):
+            return
         # Phase 2 rules (outreach.guard): auto-pause, fresh inbox check, suppression and recipient, daily cap and warm-up, business hours.
         global delivery_note
         delivery_note=outreach.guard(sys.modules[__name__],c,x,c.execute('select * from leads where id=?',(x['lid'],)).fetchone())
@@ -454,10 +464,14 @@ def worker():
 def action(d):
     global account,password,enabled,scan,auto_since
     op=d['op'];i=int(d.get('id',0))
+    if op=='rotation':
+        import rotation
+        return rotation.action(sys.modules[__name__],d)
     if op=='agents':return agents.action(sys.modules[__name__],d)
     if op=='office':                      # owner 13 Dec: Omni Office live feed and agent panel
         import office
         with db() as c:
+            if d.get('sub')=='studio':return office.studio(sys.modules[__name__],c)
             if d.get('sub')=='panel':return office.panel(sys.modules[__name__],c,str(d.get('agent','')))
             return office.feed(sys.modules[__name__],c,int(d.get('since') or 0),int(d.get('sinceTs') or 0))
     if op=='computer':
@@ -755,7 +769,7 @@ class Handler(BaseHTTPRequestHandler):
             op=re.sub('[^a-z]','',str(data.get('op')))[:20]
             result=action(data)
         except Exception as e:
-            reason=str(e) if type(e)==ValueError and op in ('agents','office','commands','marketing','vault','voices','messages','outreach','relations','solutions','analytics','enterprise','procurement','chief','ui','knowledge','reviewcopy','campaign','pipeline','insights','applyrate','proposal','compose','saveproposal','dispatch','add','queue','status','import','note','settings','cancel','toggle','rescan','reply','book','slots','auto','authorize','spam','watch','capture','promote','study','archive','sample','deep','verify') else type(e).__name__
+            reason=str(e) if type(e)==ValueError and op in ('rotation','agents','office','commands','marketing','vault','voices','messages','outreach','relations','solutions','analytics','enterprise','procurement','chief','ui','knowledge','reviewcopy','campaign','pipeline','insights','applyrate','proposal','compose','saveproposal','dispatch','add','queue','status','import','note','settings','cancel','toggle','rescan','reply','book','slots','auto','authorize','spam','watch','capture','promote','study','archive','sample','deep','verify') else type(e).__name__
             if op=='connect':reason='Gmail connection failed. Check app password, SMTP and IMAP access. '+type(e).__name__
             try:
                 with db() as c:log(c,op+' • '+reason,0,'Error')
@@ -829,6 +843,8 @@ def stop_watch():
         time.sleep(1)
 if __name__=='__main__':
     HOME=storage.migrate()
+    with db() as c:
+        c.execute('pragma journal_mode=WAL')
     def _model_log(msg,level):
         with db() as c:log(c,'Model manager • '+msg,0,level)
     models.logger=_model_log
@@ -850,12 +866,15 @@ if __name__=='__main__':
     init()
     import computer_use
     computer_use.start(sys.modules[__name__])
+    import rotation
+    threading.Thread(target=rotation.study_loop,args=(sys.modules[__name__],),daemon=True).start()
+    threading.Thread(target=rotation.run_clock,args=(sys.modules[__name__],),daemon=True).start()
     threading.Thread(target=research.worker,args=(sys.modules[__name__],),daemon=True).start()
     threading.Thread(target=assistant,daemon=True).start()
     threading.Thread(target=worker,daemon=True).start()
     threading.Thread(target=watchdog.loop,daemon=True).start()
     threading.Thread(target=stop_watch,daemon=True).start()
-    threading.Thread(target=agents.loop,args=(sys.modules[__name__],[outreach.tick,relations.tick,solutions.tick,analytics.tick,enterprise.tick,procurement.tick,chief.tick,__import__('commands').tick,__import__('gateway').tick,__import__('standards').tick,__import__('marketing').tick,__import__('marketing').seo_tick,__import__('reel_video').tick,__import__('agent_assignments').tick,__import__('benchmark_local').tick]),daemon=True).start()   # Agents 07, 08 (Phase 2) and 09, 10, 17 (Phase 3); Marketing drafts use a persisted, single-job queue
+    threading.Thread(target=agents.loop,args=(sys.modules[__name__],[__import__("rotation").tick,outreach.tick,relations.tick,solutions.tick,analytics.tick,enterprise.tick,procurement.tick,chief.tick,__import__('commands').tick,__import__('gateway').tick,__import__('standards').tick,__import__('marketing').tick,__import__('marketing').seo_tick,__import__('reel_video').tick,__import__('agent_assignments').tick,__import__('benchmark_local').tick]),daemon=True).start()   # Agents 07, 08 (Phase 2) and 09, 10, 17 (Phase 3); Marketing drafts use a persisted, single-job queue
     print('Omni Pro running at',URL,'• Ctrl+C to stop')
     if os.environ.get('OMNI_NO_BROWSER')!='1':      # the Omni Office task starts in the background; the shortcut opens the page
         try:webbrowser.open(URL)

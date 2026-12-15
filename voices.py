@@ -13,10 +13,11 @@ Rules enforced here, not by prompts:
   - Agent 25 checks voiceover audio (clipping, clicks, silences, volume, pace, script) before an item reaches the owner.
   - Voice and image models run in a separate process (media-env) while models.gpu_hold keeps every Ollama model unloaded.
 """
+import local_paths
 import array, json, os, re, subprocess, sys, tempfile, threading, time, wave
 from pathlib import Path
 
-MEDIA_PY = os.environ.get('OMNI_MEDIA_PY', r'D:\OmniPro\AI-Models\media-env\Scripts\python.exe')
+MEDIA_PY = os.environ.get('OMNI_MEDIA_PY', str((local_paths.MODELS / 'media-env/Scripts/python.exe')))
 WORKER = Path(__file__).with_name('media_worker.py')
 SAMPLE = ("Hi there! I'm so glad you're here. At OmniDesk, we build custom software and smart automation "
           "that make your day easier. Let's make something amazing together!")
@@ -459,7 +460,7 @@ def audio_check(path, script, company_name, say_as=''):
 # ---------- scripts ----------
 SCRIPT_PROMPT = """Write a voiceover script to be SPOKEN aloud for a short marketing video. Rules: short sentences (under 14 words), contractions
 (we're, it's, you'll), warm and enthusiastic wording, talk to one viewer as "you". No lists, symbols, hashtags, emoji or web addresses
-written out (say "omnipronetwork dot com"). Only facts from the company profile; no promises or numbers that are not in it.
+written out (say "example dot com"). Only facts from the company profile; no promises or numbers that are not in it.
 Return only the script text.
 Company: {name}. What they do: {services}. Audience: {audience}. Say the company name as: {say}.
 Video: {topic}. Length: about {seconds} seconds ({words} words). Tone: {tone}."""

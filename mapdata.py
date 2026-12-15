@@ -5,6 +5,7 @@
    D:\\OmniPro\\MapData\\geofabrik\\<state>.parquet. Refreshed monthly.
 3. Public Overpass only as a last fallback (discovery.overpass), and a failure there never blocks the queue.
 Results from all sources are merged and de-duplicated by domain. Free data only, no accounts, no API keys."""
+import local_paths
 import json, re, time, os, threading, math, shutil
 from pathlib import Path
 from urllib.request import urlopen, Request
@@ -39,7 +40,7 @@ SKIP = r'government|public_service|public_utility|school|college|university|hosp
 def _ddb():
     import duckdb
     c = duckdb.connect()
-    ext = Path(os.environ.get('OMNI_MAPDATA', r'D:\OmniPro\MapData')) / 'duckdb_ext'
+    ext = Path(os.environ.get('OMNI_MAPDATA', str(local_paths.MAPS))) / 'duckdb_ext'
     ext.mkdir(parents=True, exist_ok=True)
     c.execute(f"set extension_directory='{ext.as_posix()}'")
     return c
@@ -320,7 +321,7 @@ def tick(a):
 
 if __name__ == '__main__':
     import sys
-    root = sys.argv[2] if len(sys.argv) > 2 else r'D:\OmniPro\MapData'
+    root = sys.argv[2] if len(sys.argv) > 2 else str(local_paths.MAPS)
     if sys.argv[1] == 'size': print(json.dumps(overture_size(overture_releases()[-1])))
     elif sys.argv[1] == 'overture': print(json.dumps(overture_import(root)))
     elif sys.argv[1] == 'state': print(geofabrik_import(root, sys.argv[3]))

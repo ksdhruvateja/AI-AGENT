@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"Omni Pro • Capture selection","version":"1.0","permissions":["activeTab","scripting"],"host_permissions":["http://127.0.0.1/*"],"action":{"default_popup":"capture.html"}}

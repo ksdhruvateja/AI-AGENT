@@ -13,21 +13,32 @@ const I={ // stroke icons (24x24)
  shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',cpu:'<rect x=6 y=6 width=12 height=12 rx=2 /><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
  box:'<path d="m21 8-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',link:'<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'}
 const ico=(k,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" fill=none stroke-width=1.9 stroke-linecap=round stroke-linejoin=round>${I[k]||''}</svg>`
-const ROUTES=[['office','Omni Office','users'],['overview','Overview','home'],['leads','Leads','users'],['pipeline','Pipeline','funnel'],['outreach','Outreach queue','send'],['replies','Replies','inbox'],['meetings','Meetings','cal'],
+const ROUTES=[['home','Home','home'],['office','Omni Office','users'],['overview','Overview','home'],['rotation','Rotation','cal'],['leads','Leads','users'],['pipeline','Pipeline','funnel'],['outreach','Outreach queue','send'],['replies','Replies','inbox'],['meetings','Meetings','cal'],
  ['proposals','Proposals','doc'],['procurement','Procurement','gov'],['partners','Partners','hands'],['marketing','Marketing','star'],['computer','Computer Control','globe'],['agents','Agents','bot'],['commands','Commands','cmd'],['messages','Messages','chat'],['reports','Reports','chart'],['connections','Connections','plug'],['settings','Settings','gear']]
 const LEGACY_ROUTE={0:'overview',1:'leads',2:'leads',3:'outreach',4:'replies',5:'settings',6:'settings',7:'settings',8:'replies',9:'pipeline',10:'agents'}
 const LEGACY_TAB={4:'inbox',5:'log',6:'health',7:'settings',8:'desk',9:'research'}
-let R=(location.hash.match(/^#\/(\w+)/)||[])[1]||'overview',TAB={},OV=null,LEADS=null,OVL=null,CONN=null,REP=null,DRAWER=null,DKEY='',again=false
-let LQ={q:'',stage:'',state:'',industry:'',reply:'',sort:'last',dir:'desc',page:1,size:25},LQO={sort:'last',dir:'desc',page:1,size:8,q:'',stage:'',state:'',industry:'',reply:''}
+let R=(location.hash.match(/^#\/(\w+)/)||[])[1]||'home',TAB={},OV=null,LEADS=null,OVL=null,CONN=null,REP=null,DRAWER=null,DKEY='',again=false
+let LQ={q:'',stage:'',state:'',industry:'',reply:'',sort:'last',dir:'desc',page:1,size:10},LQO={sort:'last',dir:'desc',page:1,size:8,q:'',stage:'',state:'',industry:'',reply:''}
 let REPRANGE=30,REPPERIOD='daily',GVAL='',RANGE=+(localStorage.getItem('omniRange')||30)
 let CU=null,CUPREVIEW=false,CUCOMP=0
-if(!ROUTES.some(r=>r[0]===R))R='overview'
+if(!ROUTES.some(r=>r[0]===R))R='home'
 
 // ---------- navigation ----------
 function go(r,tab){if(typeof r==='number'){tab=LEGACY_TAB[r];r=LEGACY_ROUTE[r]||'overview'}
   if(tab)TAB[r]=tab;menu(false);if(location.hash!=='#/'+r)location.hash='#/'+r;else{R=r;render(true);refresh(true)};window.scrollTo(0,0)}
-window.addEventListener('hashchange',()=>{const r=(location.hash.match(/^#\/(\w+)/)||[])[1];if(r&&ROUTES.some(x=>x[0]===r)){R=r;render(true);refresh(true)}})
-function menu(on){$('#side').classList.toggle('open',on);$('#scrim').classList.toggle('on',on)}
+window.addEventListener('hashchange',()=>{const r=(location.hash.match(/^#\/(\w+)/)||[])[1]||'home';if(r&&ROUTES.some(x=>x[0]===r)){menu(false);R=r;window.scrollTo(0,0);render(true);refresh(true)}})
+function menu(on){
+  $('.topbar .menu').setAttribute('aria-expanded',String(on))
+  $('#side').classList.toggle('open',on)
+  $('#scrim').classList.toggle('on',on)
+  $('#side').inert=!on&&matchMedia('(max-width:900px)').matches
+  $('.main').inert=on
+  if(on)$('#sidenav [aria-current=page]')?.focus()
+  else if($('#side').inert && $('#side').contains(document.activeElement))$('.topbar .menu').focus()
+}
+const mobileNavigation=matchMedia('(max-width:900px)')
+mobileNavigation.addEventListener('change',()=>menu(false))
+menu(false)
 function tabBar(route,items){const cur=TAB[route]||items[0][0];return '<div class="seg tabs">'+items.map(([k,n])=>`<button class="${k===cur?'on':''}" onclick="TAB['${route}']='${k}';render(true);refresh(true)">${n}</button>`).join('')+'</div>'}
 const curTab=(route,def)=>TAB[route]||def
 
@@ -37,6 +48,19 @@ async function refresh(force){
   try{
     S=await api('state')
     OV=await api('ui',{sub:'overview',range:RANGE})
+    if(R==='home'){
+      const company=HOMECO,range=HOMERANGE
+      const dashboard=await api('ui',{sub:'home',company,range})
+      if(company===HOMECO && range===HOMERANGE){
+        HOMED=dashboard
+        navigationSnapshot={companies:dashboard.companies,working:dashboard.working,time:Date.now()}
+      }
+    }
+    if(R!=='home' && (!navigationSnapshot || Date.now()-navigationSnapshot.time>=30000)){
+      loadNavigation().then(()=>dashboardNav(R)).catch(()=>{})
+    }
+    if(R==='office') await Office.load()
+    if(R==='rotation')rotationData=await api('rotation')
     if(R==='overview')OVL=await api('ui',{sub:'leads',...LQO})
     if(R==='leads')LEADS=await api('ui',{sub:'leads',...LQ})
     if(R==='commands')CMDS=await api('commands',{sub:'list'})
@@ -75,20 +99,47 @@ function typingIn(el){const a=document.activeElement;return !!(a&&el&&el.contain
 function render(force){
   if(!S||!OV)return
   shell()
+  if(!force&&R==='messages'&&document.activeElement?.id==='chatDraft'){
+    updateTranscript()
+    return
+  }
   if(!force&&(typingIn($('#view'))||document.querySelector('#view form:focus-within')))return   // never clobber typing
   const a=document.activeElement,aid=a&&a.id&&$('#view').contains(a)?a.id:'',sel=aid&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null
   const keep=[...document.querySelectorAll('#view details[open]')].map(d=>d.querySelector('summary')?.innerText.split('·')[0])
   const legacy=PAGES[R]()
   if(legacy!==false&&legacy!=null){$('#view').innerHTML=legacy.html;if(legacy.page!=null){page=legacy.page;legacyRender()}}
+  if(R==='home'){
+    const labels=[...document.querySelectorAll('.hm-table th')].map(h=>h.textContent)
+    document.querySelectorAll('.hm-table tbody tr').forEach(row=>{
+      Array.from(row.cells).forEach((cell,i)=>cell.dataset.label=labels[i])
+      if(row.onclick){
+        row.tabIndex=0
+        row.onkeydown=e=>{if(e.key==='Enter')row.click()}
+      }
+    })
+  }
+  document.querySelectorAll('.leadRecords').forEach(list=>{
+    const headers=Array.from(list.querySelectorAll('th'),th=>th.firstChild.textContent)
+    list.querySelectorAll('tbody tr').forEach(row=>{
+      row.tabIndex=0
+      row.onkeydown=e=>{if(e.key==='Enter')row.click()}
+      Array.from(row.cells).forEach((cell,i)=>cell.dataset.field=headers[i])
+    })
+  })
   if(typeof Office!=='undefined'&&document.getElementById('office'))Office.mount()
+  arrangeWorkspace($('#view'),R)
   document.querySelectorAll('#view details').forEach(d=>{if(keep.includes(d.querySelector('summary')?.innerText.split('·')[0]))d.open=true})
-  $('#title').textContent=ROUTES.find(r=>r[0]===R)[1]
+  const current=$('#sidenav [aria-current=page]')
+  const title=current?.firstChild.textContent||ROUTES.find(r=>r[0]===R)[1]
+  $('#title').textContent=title
+  document.title=title+' · OmniDesk'
   $('#live').textContent='Live · '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})
   if(aid){const b=document.getElementById(aid);if(b){b.focus();if(sel&&b.setSelectionRange)try{b.setSelectionRange(...sel)}catch(e){}}}
 }
 function shell(){
-  const st=OV.status,act=OV.action.counts,badge={outreach:act.approvals,meetings:act.meetings+act.escalations,agents:act.failed,proposals:act.proposals}
-  $('#sidenav').innerHTML=ROUTES.map(([k,n,i])=>`<button class="${k===R?'on':''}" onclick="go('${k}')" data-tip="${n}" aria-label="${n}">${ico(i)}<span>${n}</span>${badge[k]?'<b class=count>'+badge[k]+'</b>':''}</button>`).join('')
+  document.body.dataset.screen=R
+  const st=OV.status
+  dashboardNav(R)
   $('#sdot').className='sdot '+(st.mailHeld||st.agentsPaused?'err':st.sending?'on':'off');$('#sdot').title='Sending '+(st.sending?'on':'off')+(st.agentsPaused?' · agents paused':'')
   if($('#range').value!=String(RANGE))$('#range').value=String(RANGE)
   $('#statuscard').innerHTML=`<div class=st><span class=lbl>Sending</span><button class="pill ${st.sending?'on':'off'}" onclick="toggleMail()" title="Sending is ${st.sending?'on':'off'}">${st.sending?'ON':'OFF'}</button></div>`
@@ -177,7 +228,7 @@ function leadTable(D,qs,name){
   const rows=D.rows.map(r=>`<tr onclick="openDrawer('${r.key}')"><td><span class=co>${esc(r.company)}</span><small>${esc(r.domain)}</small></td><td>${esc(r.industry)||'—'}</td><td>${esc([r.city,r.state].filter(Boolean).join(', '))||'<small>unknown</small>'}</td>`
    +`<td>${r.score==null?'<small>added by hand</small>':`<div class=scorebar><div class=bar><i style="width:${r.score}%;background:${scoreColor(r.score)}"></i></div><b>${r.score}</b></div>`}</td>`
    +`<td>${r.contact?esc(r.contact):'<small>none found</small>'}</td><td><span class=stagepill style="background:${stageColor(r.stage)}">${esc(r.stage)}</span></td><td>${since(r.last)}</td><td>${replyBadge(r.reply)}</td></tr>`).join('')
-  return (D.total?`<div class=table><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('No leads match','Change the filters or wait for discovery to find companies.'))
+  return (D.total?`<div class="table leadRecords"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('No leads match','Change the filters or wait for discovery to find companies.'))
    +`<div class=pager><small>${D.total?((D.page-1)*D.size+1)+'–'+Math.min(D.total,D.page*D.size)+' of '+nf(D.total):'0'} companies</small><div class=filters>`
    +`<button ${D.page<=1?'disabled':''} onclick="pageTo('${name}',${D.page-1})">‹ Prev</button><small>Page ${D.page} of ${D.pages}</small><button ${D.page>=D.pages?'disabled':''} onclick="pageTo('${name}',${D.page+1})">Next ›</button></div></div>`
 }
@@ -189,13 +240,14 @@ let fTimer;function filterText(name,v){clearTimeout(fTimer);fTimer=setTimeout(()
 function filterBar(D,name){const q=qsOf(name);if(!D)return ''
   const sel=(k,label,opts)=>`<select id="${name}-${k}" onchange="setFilter('${name}','${k}',this.value)"><option value="">${label}</option>${opts.map(o=>`<option ${q[k]===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`
   return `<div class=filters><input id="${name}-q" placeholder="Filter…" value="${esc(q.q)}" oninput="filterText('${name}',this.value)">${sel('stage','All stages',D.stages)}${sel('state','All states',D.states)}${sel('industry','All industries',D.industries)}`
-   +sel('reply','Any reply',['Interested','Info','Not now','Unsubscribe','No reply yet','Not contacted'])+(name==='leads'?`<select onchange="LQ.size=+this.value;LQ.page=1;refresh(true)">${[25,50,100].map(n=>`<option ${LQ.size===n?'selected':''} value=${n}>${n} per page</option>`).join('')}</select>`:'')
+   +sel('reply','Any reply',['Interested','Info','Not now','Unsubscribe','No reply yet','Not contacted'])+(name==='leads'?`<select onchange="LQ.size=+this.value;LQ.page=1;refresh(true)">${[10,25,50,100].map(n=>`<option ${LQ.size===n?'selected':''} value=${n}>${n} per page</option>`).join('')}</select>`:'')
    +((q.q||q.stage||q.state||q.industry||q.reply)?`<button onclick="Object.assign(qsOf('${name}'),{q:'',stage:'',state:'',industry:'',reply:'',page:1});${name==='leads'?"$('#gsearch').value='';":''}refresh(true)">Clear</button>`:'')+'</div>'}
 function pickStage(s){LQ={...LQ,stage:s,page:1,state:'',q:''};go('leads')}
 function pickState(s){LQ={...LQ,state:s,page:1,stage:'',q:''};go('leads')}
 
 // ---------- pages ----------
 const PAGES={
+home:homePage,
 overview(){
   const pills=[C.orange,C.sage,C.lav,C.tan,C.mute]
   const k=OV.kpis.map((x,i)=>`<div class=kpi><div class=kl><span>${esc(x.label)}</span><i class=kpill style="background:${pills[i]}"></i></div><div class=num>${nf(x.total)}</div>`
@@ -234,8 +286,9 @@ proposals(){return {html:SOL?solutionsPanel(SOL):'<div class=empty>Loading…</d
 procurement(){return {html:PROC?procurementPanel(PROC):'<div class=empty>Loading…</div>'}},
 partners(){return {html:ENT?enterprisePanel(ENT):'<div class=empty>Loading…</div>'}},
 computer(){return {html:computerUsePage()}},
+rotation(){return {html:rotationPage()}},
 office(){if(document.getElementById('office')&&R==='office')return false;return {html:'<div id=office></div>'}},
-agents(){if(document.getElementById('office')&&document.getElementById('legacy')){page=10;legacyRender();return false}return {html:'<div id=office></div><div id=legacy></div>',page:10}},
+agents(){return {html:'<div id=legacy></div>',page:10}},
 reports(){return {html:reportsPage()}},
 connections(){return {html:connectionsPage()}},
 commands(){const L=CMDS?CMDS.commands:null

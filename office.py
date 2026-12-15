@@ -169,6 +169,26 @@ def counters(c, now):
             dict(key='meetings', label='Meetings', n=n['reached']['Meeting']),
             dict(key='wins', label='Wins', n=n['reached']['Won'])]
 
+def studio(a,c):
+    import agents, rotation, standards, ui
+    now=a.now()
+    day=ui.day0(now)
+    report=agents.dashboard(a,c)
+    questions=standards.questions(c)
+    counts={r[0]:r[1] for r in c.execute("select agent,count(*) from tasks where state='Done' and finished>=? group by agent",(day,))}
+    active={r[0]:r[1] for r in c.execute("select w.agent,s.title from strategy_work w join company_strategy s on s.id=w.strategy and s.company=w.company where w.state='Running'")}
+    for row in report['agents']:
+        row.update(today=counts.get(row['id'],0),question=questions.get(row['id'],''))
+        if row['id'] in active:
+            row.update(state='Running',task=active[row['id']])
+    turn=rotation.state(c)
+    company=c.execute('select name from companies where id=?',(turn['company'],)).fetchone()
+    daily=[0]*7
+    for ts, in c.execute("select sent from mail where state='Accepted' and sent>=?",(day-6*86400,)):
+        daily[min(6,(ts-day)//86400+6)]+=1
+    return dict(agents=report['agents'],paused=report['paused'],company=company[0] if company else '',
+                left=turn['left'],counts={r['key']:r['n'] for r in counters(c,now)},daily=daily)
+
 def feed(a, c, since=0, since_ts=0, now=None):
     now = int(now or time.time())
     remember_names(c)

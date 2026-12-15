@@ -120,8 +120,8 @@ OFFER = ['We could build a simple way for those requests to land in one list you
          'We could build a small dashboard that shows each new request and who is following up on it.',
          'We could set up a request page that saves each inquiry with the date it came in.',
          'We could build a short form for that step that sends you an email summary of each request.']
-INTRO = ["I'm Noe from OmniDesk.", "I'm Noe, and I run OmniDesk.", "This is Noe at OmniDesk.", "My name is Noe, with OmniDesk.",
-         "Noe here, from OmniDesk.", "I'm Noe with OmniDesk."]
+INTRO = ["I'm owner from OmniDesk.", "I'm owner, and I run OmniDesk.", "This is owner at OmniDesk.", "My name is owner, with OmniDesk.",
+         "owner here, from OmniDesk.", "I'm owner with OmniDesk."]
 
 def first_name(c, domain):
     k = c.execute('select name from contacts where domain=? and active=1', (domain,)).fetchone()

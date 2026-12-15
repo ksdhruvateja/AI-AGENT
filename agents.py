@@ -88,6 +88,9 @@ def mail_held(c):return flag(c,'mail_hold')
 def allowed(a,agent):
     with a.db() as c:
         if paused(c):return False
+        if agent in ('01','02','03','04','05','06','07','08','11','12','13','14','15','16','17','18'):
+            import rotation
+            if not rotation.home_allowed(c,agent):return False
         r=c.execute('select control,build from agents where id=?',(agent,)).fetchone()
         return bool(r and r['control']=='On' and r['build']!='Not built')
 def channels(a):
@@ -222,7 +225,7 @@ def status(r,pausedall):
     return r['status']
 def dashboard(a,c):
     import models
-    p=paused(c);held=mail_held(c);loads=models.loaded();names=[m['name'] for m in loads] if loads else None
+    p=paused(c);held=mail_held(c);loads=models.loaded();names=[m['name'] for m in loads] if loads is not None else None
     pend=backlog(c);rows=[]
     for r in c.execute('select * from agents order by id').fetchall():
         r=dict(r);nb=r['build']=='Not built'
@@ -248,16 +251,22 @@ def dashboard(a,c):
         per[r['agent']]=dict(calls=r['n'],avg=round(r['avg'] or 0,1),max=round(r['mx'] or 0,1),fallbacks=r['fb'],ok=r['ok'],last=round(last['seconds'],1),lastOutcome=last['outcome'],lastUsed=last['used'])
     for r in rows:r['large']=per.get(r['id'])
     evaluation=c.execute("select v from settings where k='local_eval_result'").fetchone()
-    return dict(evaluation=json.loads(evaluation[0]) if evaluation else None,agents=rows,paused=p,mailHold=held,sending=bool(a.enabled),models=models.report(),largeCalls=big,memory=MEMORY,home=str(a.HOME),backups=backups,discovery=discovery.report24(c),
+    retryable = sum(row['n'] for row in c.execute(
+        "select kind,count(*) n from tasks where state in ('Failed','Stalled','Retry') and ref!='' group by kind"
+    ) if row['kind'] in RETRY)
+    return dict(retryable=retryable,evaluation=json.loads(evaluation[0]) if evaluation else None,agents=rows,paused=p,mailHold=held,sending=bool(a.enabled),models=models.report(),largeCalls=big,memory=MEMORY,home=str(a.HOME),backups=backups,discovery=discovery.report24(c),
         failed=c.execute("select count(*) from tasks where state in ('Failed','Stalled','Retry')").fetchone()[0])
 def history(c,agent,before=0):
     return [dict(r) for r in c.execute('select * from agent_log where agent=? and (?=0 or id<?) order by id desc limit 60',(agent,before,before))]
 def retry_failed(a,c,agent=''):
     n=0
     for t in c.execute("select * from tasks where state in ('Failed','Stalled','Retry') and (?='' or agent=?)",(agent,agent)).fetchall():
-        if t['kind'] in RETRY and t['ref']:RETRY[t['kind']](a,c,t['ref'])
-        c.execute("update tasks set state='Requeued',next_at=0 where id=?",(t['id'],));n+=1
-    c.execute("update agents set status='Idle',next_action='' where status in ('Failed','Recovering') and (?='' or id=?)",(agent,agent))
+        if t['kind'] not in RETRY or not t['ref']:
+            continue
+        RETRY[t['kind']](a,c,t['ref'])
+        c.execute("update tasks set state='Requeued',next_at=0 where id=?",(t['id'],))
+        c.execute("update agents set status='Idle',next_action='' where id=? and status in ('Failed','Recovering')",(t['agent'],))
+        n+=1
     return n
 def hold_mail(a,c,on,why):
     setflag(c,'mail_hold',on)
@@ -279,6 +288,8 @@ def restore(a,name):
         a.enabled=False;a.auto_since=0
         with a.db() as c:
             a.schema(c);research.setup(c);setup(c)
+            import rotation
+            rotation.setup(c)
             setflag(c,'agents_paused',True);setflag(c,'mail_hold',True)
             a.log(c,'Database restored from '+name+' · safety copy '+safety.name+' · agents paused and mail held',0,'Alert')
     return safety.name

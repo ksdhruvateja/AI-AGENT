@@ -1,4 +1,4 @@
-# Voice and image environment (owner 13 Dec): D:\OmniPro\AI-Models\media-env, Python 3.12.16 (already on this PC via uv).
+# Optional GPU media environment, Python 3.12
 # Separate from the main venv because PyTorch CUDA, onnxruntime (Piper) and Kokoro's text tools have no Python 3.15 builds.
 # Rebuild: media-env\Scripts\python.exe -m pip install -r requirements-media.txt --extra-index-url https://download.pytorch.org/whl/cu126
 accelerate==1.16.0

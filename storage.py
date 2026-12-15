@@ -1,15 +1,16 @@
 """Data folder for OmniDesk (Phase 0).
 
-The data folder is OMNI_DATA, default D:\\OmniPro\\Data. On first start the old folder
+The data folder is OMNI_DATA, default %LOCALAPPDATA%\\OmniDesk\\Data. On first start the old folder
 %LOCALAPPDATA%\\OmniProDesk is copied there: desk.sqlite through SQLite's backup API, every other
 file as a plain copy. Row counts of every table and an integrity check must match before the
 app switches over. The old folder is never changed, so it stays as a fallback.
 No side effects on import: tests point desk.HOME at a temporary folder."""
+import local_paths
 import os, shutil, sqlite3, time
 from pathlib import Path
 from contextlib import closing
 
-DEFAULT = r'D:\OmniPro\Data'
+DEFAULT = str(local_paths.DATA)
 def target():return Path(os.environ.get('OMNI_DATA') or DEFAULT)
 def legacy():return Path(os.environ.get('LOCALAPPDATA', Path.home()))/'OmniProDesk'
 def current():

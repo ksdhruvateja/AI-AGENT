@@ -1,0 +1,8 @@
+ImageIO==2.38.2
+diffusers==0.36.0
+ftfy==6.3.1
+gguf==0.19.0
+imageio-ffmpeg==0.8.2
+protobuf==7.37.0
+sentencepiece==0.2.3
+wcwidth==0.9.6

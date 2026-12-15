@@ -1,16 +1,13 @@
 @echo off
+setlocal
 cd /d "%~dp0"
-if exist "D:\OmniPro\Data\stopped.flag" del "D:\OmniPro\Data\stopped.flag"
-rem Prefer the OmniDesk virtual environment (optional packages, pinned in requirements.txt).
-rem Without it OmniDesk still runs on system Python with the optional features turned off.
-if exist "D:\OmniPro\venv\Scripts\python.exe" (
- "D:\OmniPro\venv\Scripts\python.exe" run.py
-) else (
- where py >nul 2>&1
- if errorlevel 1 (
-  python run.py
- ) else (
-  py -3 run.py
- )
+set "PYTHONUTF8=1"
+if not defined OMNI_DATA set "OMNI_DATA=%LOCALAPPDATA%\OmniDesk\Data"
+if exist "%OMNI_DATA%\stopped.flag" del "%OMNI_DATA%\stopped.flag"
+if not exist ".venv\Scripts\python.exe" (
+ echo Run Install.cmd first.
+ pause
+ exit /b 1
 )
+".venv\Scripts\python.exe" run.py
 if errorlevel 1 pause

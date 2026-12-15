@@ -660,7 +660,7 @@ def seo_tick(a):
                     queue_seo(a,c,row['id'],'Weekly SEO monitoring')
             pending=c.execute("""select j.* from seo_jobs j join company_platforms p on p.company_id=j.company
                 and p.platform='seo' and p.paused=0 where j.state='Queued' order by j.source='Weekly SEO monitoring',j.id""")
-            job=next((row for row in pending if may_work(c,'20',row['company'],'seo')),None)
+            job=next((row for row in pending if __import__('rotation').available(c,row['company'],'20',row['source']!='Weekly SEO monitoring') and may_work(c,'20',row['company'],'seo')),None)
             if not job:
                 return 0
             c.execute("update seo_jobs set state='Running',updated=? where id=?",(a.now(),job['id']))
@@ -739,6 +739,9 @@ def draft(a,c,cid,platform,brief,requested_type='',automatic=False):
       +(creative_memory.CREATOR_PLAYBOOK+'\n' if requested_type in ('reel','short','video') else '')
       +(' For a Reddit post, place a standalone title on the first line, then a blank line and the self-post body. ' if platform=='reddit' else '')
       +"Return JSON with caption, social_caption (for video formats only), ctype (post/carousel/reel/story/short/video/thread/comment/reply), hashtags, cta, objective, audience, reason.")
+    if c.execute("select 1 from sqlite_master where name='company_plan'").fetchone():
+        import rotation
+        prompt += '\nCompany strategy context: '+rotation.brief(c,cid)
     got=models.run(models.MEDIUM,dict(prompt=prompt,stream=False,think=False,format='json',options=dict(temperature=.65,num_ctx=8192,num_predict=1000)),'generate',180,agent)
     fields=json.loads(got.get('response') or '{}')
     need(isinstance(fields,dict) and str(fields.get('caption') or '').strip(),
@@ -856,7 +859,7 @@ def tick(a):
             pending=c.execute("""select j.* from marketing_jobs j join agents g on g.id=j.agent
                 where j.status='Queued' and g.control='On' and g.build='Built' order by j.id""").fetchall()
             row=next((candidate for candidate in pending
-                      if may_work(c,candidate['agent'],candidate['company_id'],candidate['platform'])),None)
+                      if __import__('rotation').available(c,candidate['company_id'],candidate['agent'],not candidate['automatic']) and may_work(c,candidate['agent'],candidate['company_id'],candidate['platform'])),None)
             if row is None:
                 _draft_lock.release()
                 return 0

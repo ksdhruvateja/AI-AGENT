@@ -27,28 +27,35 @@ async function mkLoad(){
 }
 async function mkCalLoad(){if(!MKCAL.start){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));MKCAL.start=d.getTime()/1000}
   MKCAL.data=await api('marketing',{sub:'calendar',company:MKF.company,platform:MKF.platform,status:MKF.status,start:MKCAL.start,end:MKCAL.start+35*86400})}
+// mkDo displays errors and rethrows for callers that depend on its result.
+function mkClick(...args){mkDo(...args).catch(()=>{})}
 async function mkDo(d,msg){try{const r=await api('marketing',d);if(msg)toast(msg);await mkLoad();render(true);return r}catch(e){toast(e.message);throw e}}
 
 // ---------- pop-up card ----------
 function pop(title,body,wide){let el=document.getElementById('mkpop');if(!el){el=document.createElement('div');el.id='mkpop';el.className='cmdcard';document.body.appendChild(el)}
   el.hidden=false;el.innerHTML=`<div class="cmdbox2 ${wide?'wide':''}" role=dialog aria-label="${esc(title)}"><header><h2>${esc(title)}</h2><button class=iconbtn onclick="popClose()" aria-label="Close">×</button></header>${body}</div>`;return el}
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!document.querySelector('#mkpop:not([hidden])')||document.querySelector('dialog[open]'))return
+  event.stopImmediatePropagation()
+  popClose()
+},true)
 function popClose(){const el=document.getElementById('mkpop');if(el){el.hidden=true;el.innerHTML=''}}
 function askReason(title,label,cb,required=true){pop(title,`<label class=fld>${esc(label)}<textarea id=popreason rows=3 maxlength=500></textarea></label><div class=btnrow><button class=btn id=popok>OK</button><button onclick="popClose()">Cancel</button></div>`)
   document.getElementById('popok').onclick=()=>{const v=document.getElementById('popreason').value.trim();if(required&&!v){toast('Please give a reason');return};popClose();cb(v)};document.getElementById('popreason').focus()}
 
 // ---------- Marketing page ----------
 function companyBar(){const C=MK?MK.companies:[]
-  return `<div class=filters><input placeholder="Search companies" value="${esc(MKF.q)}" onchange="MKF.q=this.value;mkLoad().then(()=>render(true))" aria-label="Search companies">
-   <select onchange="MKF.company=+this.value;mkLoad().then(()=>render(true))" aria-label="Company"><option value=0>All companies (${C.length})</option>${C.map(c=>`<option value=${c.id} ${MKF.company===c.id?'selected':''}>${esc(c.name)} · ${esc(c.status)}</option>`).join('')}</select>
-   <select onchange="MKF.platform=this.value;mkLoad().then(()=>render(true))" aria-label="Platform"><option value="">All platforms</option>${Object.entries(MK?MK.platforms:{}).map(([k,n])=>`<option value=${k} ${MKF.platform===k?'selected':''}>${n}</option>`).join('')}</select>
-   <select onchange="MKF.status=this.value;mkLoad().then(()=>render(true))" aria-label="Status"><option value="">Waiting and scheduled</option>${(MK?MK.statuses:[]).map(s=>`<option value=${s} ${MKF.status===s?'selected':''}>${human(s)}</option>`).join('')}</select>
+  return `<div class=filters><input placeholder="Search companies" value="${esc(MKF.q)}" onchange="MKF.q=this.value;mkLoad().then(()=>render(true)).catch(e=>toast(e.message))" aria-label="Search companies">
+   <select onchange="MKF.company=+this.value;mkLoad().then(()=>render(true)).catch(e=>toast(e.message))" aria-label="Company"><option value=0>All companies (${C.length})</option>${C.map(c=>`<option value=${c.id} ${MKF.company===c.id?'selected':''}>${esc(c.name)} · ${esc(c.status)}</option>`).join('')}</select>
+   <select onchange="MKF.platform=this.value;mkLoad().then(()=>render(true)).catch(e=>toast(e.message))" aria-label="Platform"><option value="">All platforms</option>${Object.entries(MK?MK.platforms:{}).map(([k,n])=>`<option value=${k} ${MKF.platform===k?'selected':''}>${n}</option>`).join('')}</select>
+   <select onchange="MKF.status=this.value;mkLoad().then(()=>render(true)).catch(e=>toast(e.message))" aria-label="Status"><option value="">Waiting and scheduled</option>${(MK?MK.statuses:[]).map(s=>`<option value=${s} ${MKF.status===s?'selected':''}>${human(s)}</option>`).join('')}</select>
    <button class="${MK&&MK.pausedAll?'btn':''}" onclick="mkPauseAll()">${MK&&MK.pausedAll?'Resume all publishing':'Pause all publishing'}</button></div>`}
 function mkPauseAll(){const on=!MK.pausedAll;askReason(on?'Pause all social publishing':'Resume publishing','Reason (kept in the audit trail)',r=>mkDo({sub:'pause',scope:'all',on,reason:r},on?'All publishing paused':'Publishing resumed'),false)}
 
 function marketingPage(){
   if(!MK)return {html:'<div class=empty>Loading…</div>'}
   if(!MK.companies.length)return {html:card('Which companies should Omni Office manage?',emptyState('No companies yet','Add your first company in Settings → Companies: name, website, logo (required), brand colors, voice and platforms. Agents start only after you approve the profile.')+`<div class=btnrow><button class=btn onclick="TAB.settings='companies';go('settings')">Add a company</button></div>`)}
-  const tabs=`<div class="seg tabs">${[['review','Daily review'],['calendar','Calendar'],['insights','SEO & insights'],['audience','Audience & characters'],['platforms','Platforms'],['team','Team'],['audit','Audit trail']].map(([k,n])=>`<button class="${MKTAB===k?'on':''}" onclick="MKTAB='${k}';mkLoad().then(()=>render(true))">${n}</button>`).join('')}</div>`
+  const tabs=`<div class="seg tabs">${[['review','Daily review'],['calendar','Calendar'],['insights','SEO & insights'],['audience','Audience & characters'],['platforms','Platforms'],['team','Team'],['audit','Audit trail']].map(([k,n])=>`<button class="${MKTAB===k?'on':''}" onclick="MKTAB='${k}';mkLoad().then(()=>render(true)).catch(e=>toast(e.message))">${n}</button>`).join('')}</div>`
   const S=MK.summary,k=[['Generated (24 h)',S.generated],['Approved',S.approved],['Published',S.published],['Waiting for you',S.awaiting],['Need changes',S.modifications],['Rejected',S.rejected],['Failed',S.failed]]
   const kp=`<div class=mkkpis>${k.map(([n,v])=>`<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>`+(S.companies_without_content&&S.companies_without_content.length?`<p class=muted>No content today: ${S.companies_without_content.map(esc).join(', ')}</p>`:'')
   const body=MKTAB==='review'?reviewView():MKTAB==='calendar'?calendarView():MKTAB==='insights'?insightsView():MKTAB==='audience'?audienceView():MKTAB==='platforms'?platformsView():MKTAB==='team'?teamView():auditView()
@@ -65,7 +72,7 @@ function productionStatusView(){const co=MK.companies.find(x=>x.id===MKF.company
 function pill(label,val,good){return `<span class="mkpill ${good===true?'ok':good===false?'no':''}"><small>${label}</small>${esc(val)}</span>`}
 function insightsView(){const cid=MKF.company,opts=Object.entries(MK.platforms).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')
  return card('Specialist workspace',`<p class=muted>Drafts enter the normal Chief Manager and owner approval queue. SEO crawl is read-only. Platform analytics are marked with their source.</p>
-  <div class=btnrow><button class=btn onclick="mkDraftForm(${cid})" ${cid?'':'disabled'}>Create a platform draft</button><button onclick="mkDo({sub:'queue_seo',company:${cid}},'SEO audit queued')" ${cid?'':'disabled'}>Run SEO audit</button><button onclick="mkDo({sub:'monitor',company:${cid}},'Evidence review recorded')" ${cid?'':'disabled'}>Run independent monitor</button></div>
+  <div class=btnrow><button class=btn onclick="mkDraftForm(${cid})" ${cid?'':'disabled'}>Create a platform draft</button><button onclick="mkClick({sub:'queue_seo',company:${cid}},'SEO audit queued')" ${cid?'':'disabled'}>Run SEO audit</button><button onclick="mkClick({sub:'monitor',company:${cid}},'Evidence review recorded')" ${cid?'':'disabled'}>Run independent monitor</button></div>
   <h3>SEO audits</h3>${(MK.seoJobs||[]).map(j=>'<p><b>Job #'+j.id+'</b> · '+esc(MK.companies.find(c=>c.id===j.company)?.name||'')+' · '+esc(j.state)+(j.error?' · '+esc(j.error):'')+'</p>').join('')}
   ${MK.seo.length?MK.seo.map(x=>'<details><summary>'+esc(x.url)+' · '+x.score+'/100 technical checks · '+x.findings.pages+' pages · '+dt(x.created)+'</summary><p>'+esc(x.findings.source)+'</p>'+
     (x.findings.findings.length?'<ul>'+x.findings.findings.map(page=>'<li>'+esc(page.url)+' · '+esc(page.issues.join('; '))+'</li>').join('')+'</ul>':'<p>No issues found in the sampled checks.</p>')+'</details>').join(''):'<p class=muted>No audits recorded.</p>'}
@@ -113,10 +120,11 @@ function itemCard(x){const id=x.id,c=x.company_id,ready=x.error&&x.error.startsW
     ${['reel','short','video'].includes(x.ctype)?`<button onclick="mkLocalReel(${c},${id})">Generate video locally</button>`:''}
     <button onclick="mkQualityForm(${c},${id})">Record quality review</button>
     <button onclick="mkManagerReview(${c},${id})">Request manager review</button>
-    <button onclick="mkResched(${c},${id},${x.scheduled||0})">Reschedule</button><button onclick="mkDo({sub:'pause',scope:'item',company:${c},id:${id},on:${!x.paused}},'${x.paused?'Resumed':'Paused'}')">${x.paused?'Resume':'Pause'}</button>
+    <button onclick="mkResched(${c},${id},${x.scheduled||0})">Reschedule</button><button onclick="mkClick({sub:'pause',scope:'item',company:${c},id:${id},on:${!x.paused}},'${x.paused?'Resumed':'Paused'}')">${x.paused?'Resume':'Pause'}</button>
     ${ready&&!x.gate?`<button onclick="mkPosted(${c},${id})">Mark posted</button>`:''}</div></div>`}
 async function mkManagerReview(c,id){
-  const result=await mkDo({sub:'decide',company:c,id,decision:'review'})
+  const result=await mkDo({sub:'decide',company:c,id,decision:'review'}).catch(()=>null)
+  if(!result)return
   toast(result.approved?'Manager approved · waiting for your approval':'Manager requested changes · see the checks on the draft')
 }
 function mkLocalReel(company,id){
@@ -218,7 +226,7 @@ function socialDisconnect(id){
   }
 }
 function mkRevise(c,id,kind,detail){askReason({regenerate:'Regenerate',unique:'Make more unique',image:'Change image',video:'Change video',angle:'Change content angle'}[kind]||kind,'Anything specific? (optional)',r=>mkDo({sub:'revise',company:c,id,kind,detail:r},'Sent back to the specialist'),false)}
-function mkTone(c,id){pop('Change tone',`<div class="btnrow wrap">${MK.tones.map(t=>`<button onclick="popClose();mkDo({sub:'revise',company:${c},id:${id},kind:'tone',detail:'${t}'},'Tone change requested')">${t}</button>`).join('')}</div>`)}
+function mkTone(c,id){pop('Change tone',`<div class="btnrow wrap">${MK.tones.map(t=>`<button onclick="popClose();mkClick({sub:'revise',company:${c},id:${id},kind:'tone',detail:'${t}'},'Tone change requested')">${t}</button>`).join('')}</div>`)}
 function mkEdit(c,id){const x=MK.review.find(r=>r.id===id);if(!x)return
   const attached=new Map(x.media.map(media=>[Number(typeof media==='object'?media?.asset||media?.id:media),media]))
   const company=MK.companies.find(row=>row.id===c)
@@ -256,7 +264,7 @@ function mkDrop(e,day){e.preventDefault();let v;try{v=JSON.parse(e.dataTransfer.
 
 function platformsView(){const C=MKF.company?MK.companies.filter(c=>c.id===MKF.company):MK.companies.filter(c=>c.status!=='Archived')
   return C.map(c=>card(esc(c.name)+` <span class="badge ${c.status==='Active'?'green':c.status==='Paused'?'yellow':'grey'}">${esc(c.status)}</span>`,`<div class=table><table><thead><tr><th>Platform</th><th>Managed</th><th>Final approval</th><th>Publishing account</th><th>Publishing</th></tr></thead><tbody>${Object.entries(MK.platforms).map(([p,n])=>{const s=c.platforms[p]||{}
-    return `<tr style="cursor:default"><td><b>${n}</b></td><td>${s.enabled?'Yes':'No'}</td><td>${s.enabled?'Chief Manager, then you':'—'}</td><td>${socialControls(c,p,s)}</td><td>${s.enabled?`<button onclick="mkDo({sub:'pause',scope:'platform',company:${c.id},platform:'${p}',on:${!s.paused}},'${s.paused?'Resumed':'Paused'}')">${s.paused?'Paused · resume':'Running · pause'}</button>`:'—'}</td></tr>`}).join('')}</tbody></table></div>`)).join('')||card('Platforms',emptyState('No companies',''))}
+    return `<tr style="cursor:default"><td><b>${n}</b></td><td>${s.enabled?'Yes':'No'}</td><td>${s.enabled?'Chief Manager, then you':'—'}</td><td>${socialControls(c,p,s)}</td><td>${s.enabled?`<button onclick="mkClick({sub:'pause',scope:'platform',company:${c.id},platform:'${p}',on:${!s.paused}},'${s.paused?'Resumed':'Paused'}')">${s.paused?'Paused · resume':'Running · pause'}</button>`:'—'}</td></tr>`}).join('')}</tbody></table></div>`)).join('')||card('Platforms',emptyState('No companies',''))}
 function mkDelegate(c,p,on){const co=MK.companies.find(x=>x.id===c)
   if(!on)return askReason('Turn delegation off','Reason (optional). Pending items return to your queue.',r=>mkDo({sub:'delegate',company:c,platform:p,on:false,reason:r},'Delegation off'),false)
   pop('Delegate final approval?',`<p><b>${esc(co.name)} · ${esc(MK.platforms[p])}</b> will publish items the Chief Manager approves, at their scheduled time, without your final approval.</p><p>Chief Manager review stays mandatory. This is recorded as a standing owner approval and you can turn it off at any time.</p>
@@ -274,8 +282,8 @@ function companiesTab(){if(!MK)return '<div class=empty>Loading…</div>'
      <div class=cocols>${c.colors.map(x=>`<i style="background:${x}" title="${x}"></i>`).join('')}</div><small>${Object.entries(c.platforms).filter(([k,v])=>v.enabled).map(([k])=>MK.platforms[k]).join(', ')||'No platforms chosen'}${c.missing.length?' · missing: '+c.missing.join(', '):''}</small></div>
      <div class="btnrow wrap"><button onclick="coForm(${c.id})">Edit</button>${c.status==='Awaiting approval'?`<button class=btn onclick="coApprove(${c.id})" ${c.missing.length?'title="Add the missing items first"':''}>Approve profile</button>`:''}
      ${c.status==='Active'?`<button onclick="askReason('Pause ${esc(c.name)}','Reason (stops all agents for this company)',r=>mkDo({sub:'company_state',company:${c.id},state:'Paused',reason:r},'Company paused'),false)">Pause</button>`:''}
-     ${c.status==='Paused'?`<button onclick="mkDo({sub:'company_state',company:${c.id},state:'Active'},'Company resumed')">Resume</button>`:''}
-     ${c.status!=='Archived'?`<button onclick="askReason('Archive ${esc(c.name)}','Reason (data is kept; all work stops)',r=>mkDo({sub:'company_state',company:${c.id},state:'Archived',reason:r},'Archived'),false)">Archive</button>`:`<button onclick="mkDo({sub:'company_state',company:${c.id},state:'Awaiting approval'},'Restored · approve the profile to start again')">Restore</button>`}</div></div>`).join(''):emptyState('No companies yet','Add one below.'))+
+     ${c.status==='Paused'?`<button onclick="mkClick({sub:'company_state',company:${c.id},state:'Active'},'Company resumed')">Resume</button>`:''}
+     ${c.status!=='Archived'?`<button onclick="askReason('Archive ${esc(c.name)}','Reason (data is kept; all work stops)',r=>mkDo({sub:'company_state',company:${c.id},state:'Archived',reason:r},'Archived'),false)">Archive</button>`:`<button onclick="mkClick({sub:'company_state',company:${c.id},state:'Awaiting approval'},'Restored · approve the profile to start again')">Restore</button>`}</div></div>`).join(''):emptyState('No companies yet','Add one below.'))+
    `<div class=btnrow><button class=btn onclick="coForm(0)">+ Add company</button></div>`)}
 function coApprove(id){const c=MK.companies.find(x=>x.id===id);if(c.missing.length){toast('Add first: '+c.missing.join(', '));coForm(id);return}mkDo({sub:'approve_company',company:id},'Profile approved · agents may now work for '+c.name)}
 const COF=[['name','Company name'],['website','Website'],['industry','Industry'],['description','Description','t'],['services','Products and services','t'],['audience','Target audience','t'],['locations','Locations / markets'],['voice','Brand voice'],['fonts','Fonts'],['competitors','Competitors','t'],['contact','Contact details'],['goals','Marketing goals','t'],['preferences','Content preferences','t']]

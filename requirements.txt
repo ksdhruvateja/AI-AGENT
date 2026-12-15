@@ -1,6 +1,6 @@
-# OmniDesk optional packages · install into D:\OmniPro\venv:
-#   D:\OmniPro\venv\Scripts\python.exe -m pip install -r requirements.txt
-#   D:\OmniPro\venv\Scripts\python.exe -m playwright install chromium
+# OmniDesk optional packages · install into .venv:
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+#   .venv\Scripts\python.exe -m playwright install chromium
 # All free, open-source PyPI packages. The app runs without them (standard-library fallbacks).
 beautifulsoup4==4.15.0
 certifi==2026.11.20

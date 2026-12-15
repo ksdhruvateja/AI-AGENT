@@ -314,7 +314,7 @@ def domain_ok(c, account, now=None):
     return True, ''
 def backups(a):
     found = []
-    for folder in (Path(a.HOME), Path('D:/OmniPro/Backups')):
+    for folder in (Path(a.HOME), Path(a.HOME).parent / 'Backups'):
         try:
             for f in folder.glob('*.sqlite'):
                 if f.name != 'desk.sqlite': found.append((f.stat().st_mtime, str(f), f.stat().st_size))
@@ -354,10 +354,10 @@ def connections(a, c):
     card('osm', 'OpenStreetMap (Overpass)', 'Connected' if last and last['state'] == 'Done' else 'Error' if last else 'Needs setup',
          (f"Last map search {int((now - (last['finished'] or now)) / 60)} min ago · {(last['result'] or '')[:80]}" if last else 'No map search yet') +
          (f' · next allowed in {int((wait - now) / 60) + 1} min' if wait > now else ''), '')
-    st = extras.status(); venv = os.path.normcase(sys.prefix).endswith(os.path.normcase(os.path.join('omnipro', 'venv')))
+    st = extras.status(); venv = sys.prefix != sys.base_prefix
     have = sum(1 for v in st.values() if v)
     card('venv', 'Python packages (venv)', 'Connected' if venv and have == len(st) else 'Needs setup',
-         f"{'D:\\OmniPro\\venv' if venv else 'System Python (venv not used)'} · {have} of {len(st)} optional packages", '', dict(packages=st))
+         f"{sys.prefix if venv else 'System Python (venv not used)'} · {have} of {len(st)} optional packages", '', dict(packages=st))
     try:
         import computer_use
         browser = computer_use._browser_executable()
@@ -420,6 +420,9 @@ def action(a, d):
             a.log(c, f"Domain check {r['domain']}: " + ('passed' if r['ok'] else 'failed · ' + ', '.join(k.upper() for k in ('spf', 'dkim', 'dmarc') if not r[k]['ok'])), 0, 'Info' if r['ok'] else 'Alert')
         return r
     with a.lock, a.db() as c:
+        if sub == 'home':
+            import home
+            return home.dashboard(a,c,d.get('company',0),d.get('range',14))
         if sub == 'overview': return overview(a, c, d.get('range', 30))
         if sub == 'leads': return leads(c, d)
         if sub == 'lead': return lead(a, c, d.get('key'))

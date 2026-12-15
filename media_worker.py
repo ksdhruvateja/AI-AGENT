@@ -10,9 +10,10 @@ Piper voices CC0 / public domain / CC BY 4.0 only, SDXL base 1.0 CreativeML Open
 No cloning of a real person: the Chatterbox reference ("ref") is either the built-in default voice (none), a WAV this
 app rendered from a built-in voice, or a consent recording the owner approved with written permission (voices.py checks that).
 """
+import local_paths
 import json, os, sys, wave
 
-MODELS = os.environ.get('OMNI_MODELS', r'D:\OmniPro\AI-Models')
+MODELS = os.environ.get('OMNI_MODELS', str(local_paths.MODELS))
 os.environ.setdefault('HF_HOME', os.path.join(MODELS, 'hf'))
 os.environ.setdefault('HF_HUB_DISABLE_TELEMETRY', '1')
 PIPER_DIR = os.path.join(MODELS, 'piper')

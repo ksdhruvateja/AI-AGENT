@@ -489,7 +489,8 @@ def ask(a, q):
     import agents
     q = ' '.join(str(q or '').split())[:500]; a.require(q, 'Ask a question')
     with agents.task(a, '19', 'chat', source='owner question', target='chief_chat', label='Chat · ' + q[:60]) as t:
-        routed=route_owner_work(a,q)
+        import rotation
+        routed=rotation.command(a,q) or route_owner_work(a,q)
         if routed:
             intent,text,extra=routed
             how='live workspace'
@@ -530,6 +531,8 @@ def idle_requests(a,c):
                        where x.agent=g.id and j.state in ('Queued','Rendering'))""",
         (t-IDLE_AFTER,)).fetchall()
     idle={row['id'] for row in agents if not pending.get(row['id'])}
+    if c.execute("select 1 from sqlite_master where name='strategy_work'").fetchone():
+        idle.difference_update(row[0] for row in c.execute("select agent from strategy_work where state='Running'"))
     for row in c.execute('select * from chief_work_requests').fetchall():
         if row['agent'] not in idle:
             c.execute('delete from chief_work_requests where agent=?',(row['agent'],))
@@ -585,7 +588,10 @@ def tick(a):
                 t=a.now()
                 row=c.execute("""select s.*,g.name from chief_study_feeds s
                     join chief_work_requests r on r.agent=s.agent join agents g on g.id=s.agent
-                    where s.next_at<=? and r.status='Owner input needed' and r.escalated<=?
+                    where s.next_at<=? and g.status='Idle' and g.control='On' and
+                    ((r.status='Owner input needed' and r.escalated<=?) or
+                     (exists(select 1 from company_plan where enabled=1) and not exists(
+                       select 1 from strategy_work where agent=g.id and state in ('Queued','Running'))))
                     order by s.next_at limit 1""",(t,t-OWNER_RESPONSE_WINDOW)).fetchone()
                 if row:
                     c.execute('update chief_study_feeds set next_at=? where agent=?',(t+86400,row['agent']))
@@ -608,6 +614,12 @@ def dashboard(a, c):
 def action(a, d):
     sub = d.get('sub', 'status')
     if sub == 'ask': return ask(a, d.get('q', ''))
+    if sub=='control' and d.get('control')=='rotation':
+        import rotation
+        a.require(d.get('confirm') is True,'Click Confirm to update rotation')
+        result=rotation.command(a,d.get('question',''),True)
+        a.require(isinstance(result,dict),'Company changed. Ask again.')
+        return result
     if sub == 'control': return run_control(a, d)
     if sub == 'acknowledge_work_request':
         agent=str(d.get('agent') or '').zfill(2)

@@ -1,0 +1,13 @@
+PyWavelets==1.10.0
+face_alignment==1.5.0
+facexlib==0.3.0
+filterpy==2.0.0
+kornia==0.6.8
+lazy-loader==0.6
+networkx==3.7
+opencv-python-headless==4.11.0.86
+resampy==0.4.3
+scikit-image==0.26.0
+tifffile==2026.12.12
+torchvision==0.21.0+cu126
+yacs==0.1.8

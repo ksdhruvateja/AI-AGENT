@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import storage
-home=storage.migrate()   # D:\OmniPro\Data by default (OMNI_DATA); the old folder stays as a fallback
+home=storage.migrate()   # %LOCALAPPDATA%\OmniDesk\Data by default (OMNI_DATA); the old folder stays as a fallback
 script=Path(__file__).with_name('desk.py').resolve()
 print('Starting Omni Pro at http://127.0.0.1:8792/ • Leave this window open. Ctrl+C stops the app.')
 print('Logs and database:',home)

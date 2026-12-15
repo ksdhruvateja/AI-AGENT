@@ -1,4 +1,5 @@
 """Persistent local video generation for Reel drafts. Generated media never approves or publishes itself."""
+import local_paths
 import creative_memory
 import hashlib
 import json
@@ -14,7 +15,7 @@ import media
 import models
 import voices
 
-MODEL_HOME = Path(os.environ.get('OMNI_MODELS') or r'D:\OmniPro\AI-Models')
+MODEL_HOME = Path(os.environ.get('OMNI_MODELS') or str(local_paths.MODELS))
 WORKER = Path(__file__).with_name('reel_worker.py')
 VIDEO_TYPES = {'reel','short','video'}
 RUNNING = threading.Lock()
@@ -511,7 +512,7 @@ def tick(a):
             for candidate in jobs:
                 agent=candidate['agent'] or mk.SPECIALIST.get(candidate['platform'])
                 enabled=c.execute("select 1 from agents where id=? and control='On' and build='Built'",(agent,)).fetchone()
-                if enabled and mk.may_work(c,agent,candidate['company'],candidate['platform']):
+                if enabled and __import__('rotation').available(c,candidate['company'],agent) and mk.may_work(c,agent,candidate['company'],candidate['platform']):
                     row=candidate
                     break
             if not row:

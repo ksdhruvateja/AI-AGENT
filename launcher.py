@@ -8,11 +8,12 @@
   launcher.py --install  Draws the icon, registers the scheduled task for this user and creates the desktop shortcut.
   launcher.py --status   Prints what is set up.
 No services, drivers or admin rights. The task runs as you, with normal (not highest) privileges."""
+import local_paths
 import os, sys, time, socket, struct, zlib, subprocess, json
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
-DATA = Path(os.environ.get('OMNI_DATA') or r'D:\OmniPro\Data')
+DATA = Path(os.environ.get('OMNI_DATA') or str(local_paths.DATA))
 URL = 'http://127.0.0.1:8792/'
 TASK = 'Omni Office'
 STOPPED = DATA / 'stopped.flag'          # written by Stop OmniDesk; cleared by the shortcut or Start.cmd
@@ -83,7 +84,7 @@ def open_dash():
         time.sleep(1)
     try:
         import ctypes
-        ctypes.windll.user32.MessageBoxW(0, 'OmniDesk did not start within 90 seconds. See D:\\OmniPro\\Data\\launcher.log and supervisor.log.', 'Omni Office', 0x10)
+        ctypes.windll.user32.MessageBoxW(0, 'OmniDesk did not start within 90 seconds. See the OmniDesk data folder for launcher.log and supervisor.log.', 'Omni Office', 0x10)
     except Exception: pass
     return 1
 

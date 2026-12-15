@@ -189,7 +189,7 @@ let library9
 async function libraryPage(){
  try{
  const m=library9=await mem9('list')
- pop('Sales knowledge',`<section class=deep><h2>Write in Noe’s voice</h2><p>Only enabled entries guide new drafts. Approval here never sends mail. Remove buyer names, contact details and confidential information before saving.</p>
+ pop('Sales knowledge',`<section class=deep><h2>Write in owner’s voice</h2><p>Only enabled entries guide new drafts. Approval here never sends mail. Remove buyer names, contact details and confidential information before saving.</p>
  <button class=blue onclick="edit9()">+ Example or guidance</button> <button onclick="price9()">+ Rate reference</button>
  <p>Optional starters · <button onclick="edit9(0,roof9)">Roofing email</button> <button onclick="edit9(0,proposal9)">Proposal excerpt</button></p>
  <label>Test matching<input id=search9 placeholder="Roofing estimate callback"></label><select id=format9><option>Email</option><option>Proposal</option></select> <button id=match9>Find relevant examples</button><pre id=matched9></pre></section>
@@ -366,17 +366,39 @@ async function studio(id,suggestion=null){
 let AG=null
 const ago=t=>t?Math.max(0,Math.round(Date.now()/1000-t))+'s ago':'—',secs=v=>v==null?'—':(v<90?Math.round(v)+'s':Math.round(v/60)+'m')
 function stateBadge(s){const c={'Not built':'nb','Idle':'idle','Running':'run','Recovering':'run'}[s]||(['Failed','Stalled','Stopped','Paused'].includes(s)?'warn':'');return '<em class="'+c+'">'+esc(s)+'</em>'}
-async function agentDo(sub,d={},ask=''){if(ask&&!confirm(ask))return;try{const r=await api('agents',{sub,...d});AG=await api('agents',{sub:'dashboard'});render();if(sub==='retry')toast(r+' tasks requeued');else if(sub==='backup')toast('Backup created · '+r);else toast('Done')}catch(e){alert(e.message)}}
+async function agentDo(sub,d={},ask=''){if(ask&&!confirm(ask))return;try{const r=await api('agents',{sub,...d});AG=await api('agents',{sub:'dashboard'});render();if(sub==='retry')toast(r ? r+' tasks requeued' : 'No tasks eligible for manual retry. Check agent history for details.');else if(sub==='backup')toast('Backup created · '+r);else toast('Done')}catch(e){alert(e.message)}}
 let AGERROR=''
+let teamFilter='All'
+function teamDirectory(){
+  const rows=AG.agents
+  const filters={
+    All: rows,
+    Running: rows.filter(a=>a.state==='Running'),
+    Pending: rows.filter(a=>a.pending>0),
+    'Needs attention': rows.filter(a=>['Stalled','Failed','Error'].includes(a.state)||Boolean(a.last_error)||a.state==='Recovering'),
+    Marketing: rows.filter(a=>a.division==='Marketing')
+  }
+  const buttons=Object.entries(filters).map(([label,list])=>
+    '<button type="button" aria-pressed="'+(teamFilter===label)+'" onclick="teamFilter=this.dataset.filter;render(true)" data-filter="'+label+'">'+label+' · '+list.length+'</button>').join('')
+  const cards=filters[teamFilter].map(a=>{
+    const detail=a.last_error||a.task||a.last_success||a.next_action||a.location
+    return '<button class="teamCard" onclick="agentManage(\''+a.id+'\')">'+
+      '<span class="teamHead"><strong>'+esc(a.name)+'</strong>'+stateBadge(a.state)+'</span>'+
+      '<span class="teamMeta">'+esc(a.id)+' · '+esc(a.division)+'</span>'+
+      '<span class="teamDetail">'+esc(detail||'No activity yet')+'</span>'+
+      '<span class="teamFoot">'+Number(a.done||0)+' done · '+Number(a.pending||0)+' pending · '+Number(a.failed||0)+' past failures <b>Manage →</b></span></button>'
+  }).join('')
+  return '<section class="teamDirectory"><h2>Team</h2><div class="teamFilters">'+buttons+'</div><div class="teamCards">'+(cards||'<p>No agents match this filter.</p>')+'</div></section>'
+}
 function agentsPage(){if(!AG)return '<section><small>'+esc(AGERROR||'Loading agents…')+'</small></section>'+chiefPanel(CHIEF||{})
 const m=AG.models,L=m.loaded
-let h='<section class=deep><div class=row><div><small>AGENT CONTROLS · DATA '+esc(AG.home)+'</small><h2>'+(AG.paused?'All agents paused':'Agents running')+' · Outgoing mail '+(AG.mailHold?'held (research only)':AG.sending?'sending enabled':'paused')+'</h2></div>'
+let h='<section class=deep><div class=row><div><small>OFFICE STATUS</small><h2>'+(AG.paused?'All agents paused':'Agents running')+' · Outgoing mail '+(AG.mailHold?'held (research only)':AG.sending?'sending enabled':'paused')+'</h2></div>'
 +'<div>'+(AG.paused?'<button class=blue onclick="agentDo(\'resume\')">Resume all</button>':'<button onclick="agentDo(\'pauseall\')">Pause all</button>')
 +' '+(AG.mailHold?'<button onclick="agentDo(\'mailresume\',{},\'Lift the hold on outgoing mail? Sending stays off until you enable it.\')">Lift mail hold</button>':'<button onclick="agentDo(\'researchonly\')">Research only (hold mail)</button>')
-+' <button onclick="agentDo(\'retry\')">Retry failed ('+AG.failed+')</button> <button onclick="agentDo(\'backup\')">Backup</button> <button onclick="restoreForm()">Restore…</button>'
++' <button '+(AG.retryable===0?'disabled':'')+' onclick="agentDo(\'retry\')">Retry eligible ('+(AG.retryable??AG.failed)+')</button> <button onclick="agentDo(\'backup\')">Backup</button> <button onclick="restoreForm()">Restore…</button>'
 +' <button class=danger onclick="agentDo(\'emergency\',{},\'EMERGENCY STOP: pause every agent, hold outgoing mail and disable sending?\')">Emergency stop</button></div></div>'
 +'<p><small>Controls are enforced in Python. Pause all stops research, drafting, reply analysis and sending; the inbox is still checked so replies and unsubscribes are recorded. Research only holds outgoing mail and keeps research running.</small></p></section>'
-h+='<section class=agents><h2>'+(AG.agents||[]).length+' agents</h2><table><tr><th>Agent</th><th>Status</th><th>Current task</th><th>Model assigned · loaded</th><th>Started · heartbeat</th><th>Done · pending · failed</th><th>Retries · avg</th><th>Last success</th><th>Last error</th><th>Next action</th><th>Input → output</th><th></th></tr>'
+h+=chiefPanel(CHIEF||{})+teamDirectory()+'<details class=teamDiagnostics><summary>Agent diagnostics and model activity</summary><section class=agents><h2>'+(AG.agents||[]).length+' agents</h2><table><tr><th>Agent</th><th>Status</th><th>Current task</th><th>Model assigned · loaded</th><th>Started · heartbeat</th><th>Done · pending · failed</th><th>Retries · avg</th><th>Last success</th><th>Last error</th><th>Next action</th><th>Input → output</th><th></th></tr>'
 for(const a of AG.agents){const nb=a.state==='Not built'
 h+='<tr class="'+(nb?'nb':'')+'"><td><b>'+a.id+' '+esc(a.name)+'</b><small>'+esc(a.division)+'</small><small>'+esc(a.location)+'</small></td><td>'+stateBadge(a.state)+'</td>'
 if(nb){h+='<td colspan=9><small>Not built yet · '+esc(a.next_action)+' · no numbers shown</small></td><td><small>'+esc(a.model)+'</small></td><td></td></tr>';continue}
@@ -388,13 +410,13 @@ h+='<td>'+esc(a.task||'—')+'</td><td>'+esc(a.assigned)+(a.assigned!==a.model?'
 +'<button onclick="agentDo(\'restart\',{agent:\''+a.id+'\'})">Restart</button><button onclick="agentDo(\'retry\',{agent:\''+a.id+'\'})">Retry</button><button onclick="agentManage(\''+a.id+'\')">Manage agent</button></td></tr>'}
 if(AG.evaluation)h+='<tr><td colspan=12><b>Latest local model evaluation</b> · '+esc(AG.evaluation.model)+
   ' · '+AG.evaluation.cases.map(test=>esc(test.case)+(test.passed?' passed':' needs attention')+(test.tokens_per_second?' · '+test.tokens_per_second+' tokens/s':'')).join(' | ')+'</td></tr>'
-h+='</table></section>'+chiefPanel(typeof CHIEF==='undefined'?null:CHIEF)+discoveryReport(AG.discovery)+'<div class=grid><div><section><h2>Model manager</h2><p><small>One model call at a time. Work for the loaded model goes first; anything waiting over 60 s goes next. 27B (agents 09, 11, 18) loads only when one of them has work and runs only when nothing else needs the GPU; a 27B call over '+(m.largeLimit||120)+' s, out of memory or any 27B error falls back to 9B. After the last 27B call it is unloaded and 4B/9B are loaded again.</small></p>'
+h+='</table></section>'+discoveryReport(AG.discovery)+'<div class=grid><div><section><h2>Model manager</h2><p><small>One model call at a time. Work for the loaded model goes first; anything waiting over 60 s goes next. 27B (agents 09, 11, 18) loads only when one of them has work and runs only when nothing else needs the GPU; a 27B call over '+(m.largeLimit||120)+' s, out of memory or any 27B error falls back to 9B. After the last 27B call it is unloaded and 4B/9B are loaded again.</small></p>'
 +'<p><b>Loaded now:</b> '+(L==null?'Ollama not reachable':L.length?L.map(x=>esc(x.name)+' ('+x.vram_gb+' GB)').join(', '):'none')+'<br><b>Running:</b> '+(m.running?esc(m.running.model)+' for agent '+esc(m.running.agent||'?')+' · '+m.running.seconds+'s':'idle')
 +'<br><b>Waiting:</b> '+(m.queue.length?m.queue.map(q=>esc(q.model)+' ('+esc(q.agent||'?')+', '+q.waiting+'s)').join(', '):'none')+'<br><b>Installed:</b> '+esc(m.installed.join(', ')||'unknown')
 +'<br><b>'+esc(m.large)+':</b> '+(m.largeInstalled?'installed':'not installed · agents 09, 11 and 18 use qwen3.5:9b. Ask before downloading (about 17 GB).')+'</p>'
 +largeCallsTable(AG.largeCalls,m.largeLimit||120)+(m.events.length?'<details><summary>Recent model events</summary>'+m.events.map(e=>'<div class=line><small>'+dt(e.ts)+' · '+esc(e.msg)+'</small></div>').join('')+'</details>':'')+'</section></div>'
 +'<div><section><h2>Memory map</h2>'+AG.memory.map(([k,v])=>'<div class=line><small><b>'+esc(k)+'</b> · '+esc(v)+'</small></div>').join('')+'</section></div></div>'
-return h}
+return (AGERROR?'<p role=alert>'+esc(AGERROR)+'</p>':'')+h+'</details>'}
 const s27=v=>v==null?'—':v<90?Math.round(v)+'s':Math.floor(v/60)+'m '+String(Math.round(v%60)).padStart(2,'0')+'s'
 function largeCallsTable(rows,limit){
  if(!rows||!rows.length)return '<h3>27B calls</h3><p><small>No 27B calls yet. Each call by agents 09, 11 and 18 will be listed here with its time.</small></p>'
@@ -514,7 +536,10 @@ h+='<details><summary><b>Pricing basis</b> (owner reference rates + won deals, m
 h+=r.rfps.length?'<details><summary><b>RFPs read · '+r.rfps.length+'</b></summary>'+r.rfps.map(x=>'<div class=line><small><b>'+esc(x.company)+'</b> · '+esc(x.name)+' · '+x.requirements+' requirements · documents: '+(x.documents.map(esc).join(', ')||'none found')+' · dates: '+(x.deadlines.map(d=>esc(d.text)).join(', ')||'none')+'</small></div>').join('')+'</details>':''
 h+='<p><small>Optional packages: '+Object.entries(r.have).map(([k,v])=>esc(k)+(v?' ✓':' ✗')).join(' · ')+'</small></p>'
 return h+'</section>'}
-async function propView(id){const p=await api('solutions',{sub:'view',id});proposalModal(p.title+' v'+p.version+' · '+p.state,p.sections.map(([k,t])=>'<h3>'+esc(k)+'</h3><pre style="white-space:pre-wrap">'+esc(t)+'</pre><button onclick="propEdit('+id+',\''+esc(k)+'\')">Edit</button>').join('')
+async function propView(id){let p
+try{p=await api('solutions',{sub:'view',id})}
+catch(e){toast('Could not open proposal: '+e.message);return}
+proposalModal(p.title+' v'+p.version+' · '+p.state,p.sections.map(([k,t])=>'<h3>'+esc(k)+'</h3><pre style="white-space:pre-wrap">'+esc(t)+'</pre><button onclick="propEdit('+id+',\''+esc(k)+'\')">Edit</button>').join('')
 +'<h3>Versions</h3>'+p.history.map(v=>'<div class=line><small>v'+v.version+' · '+esc(v.state)+' · '+dt(v.created)+' · '+esc(v.note||'')+'</small></div>').join('')
 +'<p><button onclick="propRevise(\''+esc(p.company)+'\')">Revise with feedback</button> '+(p.state==='Draft'?'<button class=blue onclick="solDo(\'approve\',{id:'+id+',pricing:true},\'Approve this proposal? You confirm you decided the pricing and terms. OmniDesk will not send it: export it and send it yourself.\').then(()=>modal.close())">Approve</button> <button onclick="solDo(\'reject\',{id:'+id+'}).then(()=>modal.close())">Reject</button>':'')+'</p>')}
 async function propEdit(id,section){const p=await api('solutions',{sub:'view',id});const cur=(p.sections.find(s=>s[0]===section)||['',''])[1]
@@ -557,12 +582,12 @@ let CHIEF,CHIEFLAST=null,CHIEFPENDING=false,CHIEFERROR=""
 // ---------- Phase 6: Agent 19 Chief AI Manager ----------
 function chiefPanel(r){if(!r)return '';const error=r.error;r={chat:[],daily:[],controls:{},...r}
 let h='<section class=deep><small>AGENT 19 · CHIEF AI OFFICER · live status and commands</small><h2>Ask the agents</h2>'
-+'<form id=chief19 class=line><input name=q style="flex:1" placeholder="Show SEO status, or run an SEO audit for Example Company" autocomplete=off><button class=blue type=submit '+(CHIEFPENDING?"disabled":"")+'>Ask</button></form><p role=status>'+esc(CHIEFPENDING?"Waiting for the Chief…":CHIEFERROR||error||"")+'</p>'
++'<form id=chief19 class=line><input name=q style="flex:1" placeholder="Ask about a lead, a draft or an SEO audit" autocomplete=off><button class=blue type=submit '+(CHIEFPENDING?"disabled":"")+'>Ask</button></form><p role=status>'+esc(CHIEFPENDING?"Waiting for the Chief…":CHIEFERROR||error||"")+'</p>'
 if(CHIEFLAST){h+='<div class=line><div><small><b>'+esc(CHIEFLAST.q)+'</b> · '+esc(CHIEFLAST.intent)+' ('+esc(CHIEFLAST.how)+')</small><pre style="white-space:pre-wrap">'+esc(CHIEFLAST.answer)+'</pre>'
 +(CHIEFLAST.action&&CHIEFLAST.action.control?'<button class=blue onclick="chiefControl()">Confirm: '+esc(CHIEFLAST.action.label||CHIEFLAST.action.control)+'</button>':'')+(CHIEFLAST.action?.route==='marketing'?'<a href="#/marketing?company='+Number(CHIEFLAST.action.company)+'&preview='+Number(CHIEFLAST.action.preview)+'">Open draft preview</a>':'')+(CHIEFLAST.action?.route==='commands'?'<button onclick="go(\'commands\')">Review work order</button>':'')+'</div></div>'}
 h+='<details><summary><b>Earlier questions · '+r.chat.length+'</b></summary>'+r.chat.map(x=>'<div class=line><small>'+dt(x.ts)+' · <b>'+esc(x.question)+'</b> · '+esc(x.intent)+'<br>'+esc(x.answer.slice(0,300))+'</small></div>').join('')+'</details>'
 const requests=r.work_requests||[], feeds=r.study_feeds||[], notes=r.study_notes||[]
-h+='<details open><summary><b>Work requests · '+requests.length+'</b></summary>'
+h+='<details><summary><b>Work requests · '+requests.length+'</b></summary>'
  +(requests.length?'<ul>'+requests.map(x=>'<li>'+esc(x.agent)+' '+esc(x.name)+' · '+esc(x.status)+(x.status==='Owner input needed'?' <button class=chief-ack data-agent="'+esc(x.agent)+'">Acknowledge</button>':'')+'</li>').join('')+'</ul>':'<p>No idle agents are asking for work.</p>')+'</details>'
 h+='<details><summary><b>Idle-agent study · '+notes.length+' recent notes</b></summary>'
  +'<p>Choose a public RSS or Atom feed for an agent. Leave the URL blank to remove its feed.</p>'
@@ -613,7 +638,7 @@ document.addEventListener('submit',async event=>{
     }
   }
 })
-async function chiefControl(){const a=CHIEFLAST.action;if(!confirm((a.label||a.control)+'?'))return;try{const r=await api('chief',{sub:'control',control:a.control,agent:a.agent||'',confirm:true});CHIEFLAST.answer+='\n\nDone: '+r.label;CHIEFLAST.action=null;await refresh()}catch(e){alert(e.message)}}
+async function chiefControl(){const a=CHIEFLAST.action;if(!confirm((a.label||a.control)+'?'))return;try{const r=await api('chief',{sub:'control',control:a.control,agent:a.agent||'',question:a.question,confirm:true});CHIEFLAST.answer+='\n\nDone: '+r.label;CHIEFLAST.action=null;await refresh()}catch(e){alert(e.message)}}
 async function agentManage(id){
   try{
     const x=await api('agents',{sub:'manage',agent:id})
